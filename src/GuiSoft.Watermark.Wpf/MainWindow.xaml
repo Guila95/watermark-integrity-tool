@@ -1,0 +1,92 @@
+<Window x:Class="GuiSoft.Watermark.Wpf.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Gui&amp;Soft — Outil d'intégrité &amp; watermark"
+        Height="640" Width="760" MinHeight="560" MinWidth="620"
+        WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI" FontSize="13">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Titre -->
+        <TextBlock Grid.Row="0" Text="Outil d'intégrité &amp; watermark (ЦВЗ)"
+                   FontSize="18" FontWeight="SemiBold" Margin="0,0,0,12"/>
+
+        <!-- Sélection du module -->
+        <Grid Grid.Row="1" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="Module (.dll / .exe) :" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <TextBox   Grid.Column="1" x:Name="InputPathBox" VerticalContentAlignment="Center" Padding="4"/>
+            <Button    Grid.Column="2" Content="Parcourir…" Margin="8,0,0,0" Padding="10,4"
+                       Click="BrowseButton_Click"/>
+        </Grid>
+
+        <!-- Watermark -->
+        <GroupBox Grid.Row="2" Header="Watermark (ЦВЗ)" Padding="10" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="Propriétaire :" VerticalAlignment="Center" Margin="0,4,8,4"/>
+                <TextBox   Grid.Row="0" Grid.Column="1" x:Name="OwnerBox" Text="Gui&amp;Soft" Margin="0,4,12,4" Padding="4"/>
+                <TextBlock Grid.Row="0" Grid.Column="2" Text="Projet :" VerticalAlignment="Center" Margin="0,4,8,4"/>
+                <TextBox   Grid.Row="0" Grid.Column="3" x:Name="ProjectBox" Margin="0,4,0,4" Padding="4"/>
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="Note :" VerticalAlignment="Center" Margin="0,4,8,4"/>
+                <TextBox   Grid.Row="1" Grid.Column="1" x:Name="NoteBox" Margin="0,4,12,4" Padding="4"/>
+                <TextBlock Grid.Row="1" Grid.Column="2" Text="Phrase secrète :" VerticalAlignment="Center" Margin="0,4,8,4"/>
+                <PasswordBox Grid.Row="1" Grid.Column="3" x:Name="PassphraseBox" Margin="0,4,0,4" Padding="4"/>
+
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="Stratégie :" VerticalAlignment="Center" Margin="0,4,8,4"/>
+                <ComboBox  Grid.Row="2" Grid.Column="1" x:Name="StrategyCombo" Margin="0,4,12,4" SelectedIndex="0">
+                    <ComboBoxItem Content="resource"/>
+                    <ComboBoxItem Content="attribute"/>
+                </ComboBox>
+
+                <StackPanel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="4" Orientation="Horizontal" Margin="0,10,0,0">
+                    <Button Content="Insérer le watermark" Padding="12,6" Margin="0,0,8,0" Click="EmbedButton_Click"/>
+                    <Button Content="Extraire / afficher"  Padding="12,6" Margin="0,0,8,0" Click="ExtractButton_Click"/>
+                </StackPanel>
+            </Grid>
+        </GroupBox>
+
+        <!-- Intégrité -->
+        <GroupBox Grid.Row="3" Header="Intégrité" Padding="10" Margin="0,0,0,10">
+            <StackPanel Orientation="Horizontal">
+                <Button Content="Calculer l'empreinte (manifeste)" Padding="12,6" Margin="0,0,8,0" Click="IntegrityButton_Click"/>
+                <Button Content="Enregistrer le manifeste…" Padding="12,6" Click="SaveManifestButton_Click"/>
+            </StackPanel>
+        </GroupBox>
+
+        <!-- Résultats -->
+        <TextBox Grid.Row="4" x:Name="OutputBox" IsReadOnly="True"
+                 FontFamily="Consolas" FontSize="12"
+                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                 TextWrapping="NoWrap" Background="#1E1E1E" Foreground="#D4D4D4"
+                 Padding="8" Margin="0,0,0,8"/>
+
+        <!-- Barre d'état -->
+        <TextBlock Grid.Row="5" x:Name="StatusText" Text="Prêt." Foreground="Gray"/>
+    </Grid>
+</Window>
