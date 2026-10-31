@@ -1,0 +1,14 @@
+<Project>
+  <!-- Paramètres communs à tous les projets de la solution.
+       Pour changer de version de .NET (ex: net9.0 ou net10.0),
+       il suffit de modifier TargetFramework ci-dessous. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Company>Gui&amp;Soft</Company>
+    <Authors>Guilavogui Michel (Michel Gauss)</Authors>
+    <Product>Outil d'intégrité &amp; watermark</Product>
+  </PropertyGroup>
+</Project>

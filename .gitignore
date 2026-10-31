@@ -1,0 +1,17 @@
+## .NET / Visual Studio
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userprefs
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+# Clés et sorties de test (ne jamais committer de clé privée)
+*.pem
+*.wm.dll
+*.wm.exe
+*.manifest.json
+TestResults/

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>GuiSoft.Watermark.Cli</RootNamespace>
+    <AssemblyName>wmtool</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\GuiSoft.Watermark.Core\GuiSoft.Watermark.Core.csproj" />
+  </ItemGroup>
+</Project>
