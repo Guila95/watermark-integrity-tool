@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using GuiSoft.Watermark.Core.Integrity;
 using GuiSoft.Watermark.Core.Watermarking;
 using GuiSoft.Watermark.Core.Watermarking.Strategies;
+using GuiSoft.Watermark.Core.Watermarking.Native;
 
 // ---------------------------------------------------------------------------
 // wmtool — Outil d'intégrité & watermark (Gui&Soft / Michel Gauss)
@@ -25,6 +26,9 @@ try
         "integrity" => CmdIntegrity(opts),
         "verify"    => CmdVerify(opts),
         "keygen"    => CmdKeygen(opts),
+        "analyze"   => CmdAnalyze(opts),
+        "embed-native"   => CmdEmbedNative(opts),
+        "extract-native" => CmdExtractNative(opts),
         _           => Unknown(args[0]),
     };
 }
@@ -156,6 +160,78 @@ static int CmdKeygen(ArgMap a)
     return 0;
 }
 
+static int CmdAnalyze(ArgMap a)
+{
+    var input = a.Require("in");
+    int? bits = int.TryParse(a.Get("bits"), out var bv) ? bv : (int?)null;
+    var report = new NativeCodeAnalyzer().Analyze(input, bits);
+
+    Console.WriteLine($"[ok] Analyse de : {input}");
+    Console.WriteLine($"     Mode                : {(report.Mode == AnalysisMode.PeSections ? "PE (sections executables)" : "binaire brut (a plat)")}");
+    if (report.IsManaged)
+        Console.WriteLine("     [!] PE .NET manage : le code est de l'IL, l'analyse x86 n'est pas significative.");
+    Console.WriteLine($"     Architecture        : x{(report.Bitness == 64 ? "64" : "86")} (bitness {report.Bitness})");
+    Console.WriteLine($"     Base image          : 0x{report.ImageBase:X}");
+    Console.WriteLine($"     Sauts conditionnels : {report.ConditionalBranchCount}");
+    Console.WriteLine($"     Dont JE/JZ|JNE/JNZ  : {report.EqualityBranchCount}");
+    Console.WriteLine($"     Dont inversibles    : {report.InvertibleBranchCount} (Jcc+JMP, inserables en place)");
+    Console.WriteLine($"     Capacite brute      : {report.CapacityBits} bits");
+    Console.WriteLine($"     Capacite utilisable : {report.UsableCapacityBits} bits (~{report.UsableCapacityBits / 8} octets)");
+
+    if (a.Has("list"))
+    {
+        int limit = int.TryParse(a.Get("list"), out var n) ? n : 20;
+        Console.WriteLine($"     --- {Math.Min(limit, report.ConditionalBranchCount)} premiers sites ---");
+        foreach (var site in report.Branches.Take(limit))
+            Console.WriteLine("     " + site);
+    }
+    return 0;
+}
+
+static int CmdEmbedNative(ArgMap a)
+{
+    var input = a.Require("in");
+    var output = a.Get("out") ?? DefaultOut(input);
+    int? bits = int.TryParse(a.Get("bits"), out var bv) ? bv : (int?)null;
+    var payload = ParseHex(a.Require("hex"));
+
+    var svc = new NativeWatermarkService();
+    int cap = svc.Capacity(input, bits);
+    if (payload.Length * 8 > cap)
+    {
+        Console.Error.WriteLine($"[erreur] Capacite insuffisante : {payload.Length * 8} bits demandes, {cap} disponibles.");
+        return 1;
+    }
+
+    var region = svc.EmbedBytes(input, output, payload, bits);
+    Console.WriteLine($"[ok] Watermark natif insere ({payload.Length} octets = {payload.Length * 8} bits).");
+    Console.WriteLine($"     Cible  : {(region.IsPe ? $"PE section {region.SectionName}" : "binaire brut")}"
+                      + (region.IsManaged ? "  [PE .NET manage : non pertinent]" : ""));
+    Console.WriteLine($"     Sortie : {output}");
+    return 0;
+}
+
+static int CmdExtractNative(ArgMap a)
+{
+    var input = a.Require("in");
+    if (!int.TryParse(a.Get("bytes"), out var byteCount) || byteCount <= 0)
+        throw new ArgumentException("Option requise : --bytes <N> (nombre d'octets a extraire).");
+    int? bits = int.TryParse(a.Get("bits"), out var bv) ? bv : (int?)null;
+
+    var svc = new NativeWatermarkService();
+    var data = svc.ExtractBytes(input, byteCount, bits);
+    Console.WriteLine($"[ok] {byteCount} octets extraits : {Convert.ToHexString(data)}");
+    return 0;
+}
+
+static byte[] ParseHex(string hex)
+{
+    hex = hex.Replace(" ", "").Replace("-", "");
+    if (hex.Length % 2 != 0)
+        throw new ArgumentException("Chaine hexadecimale de longueur impaire.");
+    return Convert.FromHexString(hex);
+}
+
 static int Unknown(string cmd)
 {
     Console.Error.WriteLine($"[erreur] Commande inconnue : {cmd}");
@@ -197,12 +273,18 @@ COMMANDES
   integrity   Calcule le manifeste d'intégrité (SHA-256, MVID), signe en option
   verify      Vérifie un module face à un manifeste d'intégrité
   keygen      Génère une paire de clés RSA (pour signer les manifestes)
+  analyze     Analyse .exe/.dll/.bin : sauts conditionnels et capacité de watermark
+  embed-native   Insère un watermark (hex) dans le code natif d'un .exe/.dll/.bin
+  extract-native Extrait N octets du watermark natif
 
 OPTIONS COMMUNES
   --in <chemin>         Fichier d'entrée
   --out <chemin>        Fichier de sortie
   --strategy <nom>      resource (défaut) | attribute
   --passphrase <texte>  Chiffre/déchiffre le watermark (AES-GCM)
+  --bits <32|64>        architecture pour un binaire brut .bin (analyze/embed/extract-native)
+  --hex <octets>        (embed-native) charge utile, ex: 47554953 (= ""GUIS"")
+  --bytes <N>           (extract-native) nombre d'octets à extraire
 
 EXEMPLES
   wmtool embed --in SampleTarget.dll --owner ""Gui&Soft"" --project ""Demo"" --note ""v1""
@@ -212,6 +294,10 @@ EXEMPLES
   wmtool keygen --out macle
   wmtool integrity --in a.wm.dll --key macle.private.pem --out a.manifest.json
   wmtool verify --in a.wm.dll --manifest a.manifest.json --key macle.public.pem
+  wmtool analyze --in programme.exe --list 20
+  wmtool analyze --in shellcode.bin --bits 64 --list 20
+  wmtool embed-native --in mon.exe --hex 47554953 --out mon.wm.exe
+  wmtool extract-native --in mon.wm.exe --bytes 4
 ");
 }
 

@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using GuiSoft.Watermark.Core.Integrity;
 using GuiSoft.Watermark.Core.Watermarking;
 using GuiSoft.Watermark.Core.Watermarking.Strategies;
+using GuiSoft.Watermark.Core.Watermarking.Native;
 using Microsoft.Win32;
 
 namespace GuiSoft.Watermark.Wpf;
@@ -122,6 +123,94 @@ public partial class MainWindow : Window
             Status("Manifeste enregistré.");
             Log($"[OK] Manifeste écrit : {dialog.FileName}");
         }
+    }
+
+
+    // ----- Analyse code natif (jalon 1 de la thèse) -----
+    private void AnalyzeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryGetInput(out var input)) return;
+        try
+        {
+            int? bits = (BitnessCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() == "x86" ? 32 : 64;
+            var report = new NativeCodeAnalyzer().Analyze(input, bits);
+            Status("Analyse terminée.");
+            Log($"[OK] Analyse de : {input}");
+            Log($"     Mode                : {(report.Mode == AnalysisMode.PeSections ? "PE (sections exécutables)" : "binaire brut (à plat)")}");
+            if (report.IsManaged) Log("     [!] PE .NET managé : code = IL, l'analyse x86 n'est pas significative.");
+            Log($"     Architecture        : x{(report.Bitness == 64 ? "64" : "86")} (bitness {report.Bitness})");
+            Log($"     Base image          : 0x{report.ImageBase:X}");
+            Log($"     Sauts conditionnels : {report.ConditionalBranchCount}");
+            Log($"     Dont JE/JZ|JNE/JNZ  : {report.EqualityBranchCount}");
+            Log($"     Dont inversibles    : {report.InvertibleBranchCount} (Jcc+JMP, insérables en place)");
+            Log($"     Capacité brute      : {report.CapacityBits} bits");
+            Log($"     Capacité utilisable : {report.UsableCapacityBits} bits (~{report.UsableCapacityBits / 8} octets)");
+
+            const int limit = 50;
+            Log($"     --- {Math.Min(limit, report.ConditionalBranchCount)} premiers sites ---");
+            foreach (var site in report.Branches.Take(limit))
+                Log("     " + site);
+        }
+        catch (Exception ex)
+        {
+            Fail(ex, "Analyse impossible (fichier illisible ou architecture non supportée ?).");
+        }
+    }
+
+
+    // ----- Watermark natif par inversion Jcc (jalon 2c) -----
+    private void EmbedNativeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryGetInput(out var input)) return;
+        try
+        {
+            var payload = ParseHex(HexTagBox.Text);
+            int? bits = SelectedBitness();
+            var svc = new NativeWatermarkService();
+            int capacity = svc.Capacity(input, bits);
+            if (payload.Length * 8 > capacity)
+            {
+                Status("Capacité insuffisante.");
+                Log($"[Erreur] Capacité insuffisante : {payload.Length * 8} bits demandés, {capacity} disponibles.");
+                return;
+            }
+            var output = DefaultOut(input);
+            var region = svc.EmbedBytes(input, output, payload, bits);
+            Status("Watermark natif inséré.");
+            Log($"[OK] Watermark natif inséré ({payload.Length} octets) -> {output}");
+            Log($"     Cible : {(region.IsPe ? $"PE section {region.SectionName}" : "binaire brut")}"
+                + (region.IsManaged ? "  [PE .NET managé : non pertinent]" : ""));
+        }
+        catch (Exception ex) { Fail(ex); }
+    }
+
+    private void ExtractNativeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryGetInput(out var input)) return;
+        try
+        {
+            if (!int.TryParse(ExtractBytesBox.Text, out var n) || n <= 0)
+            {
+                Status("Nombre d'octets invalide.");
+                Log("[info] Indique un nombre d'octets valide à extraire.");
+                return;
+            }
+            var data = new NativeWatermarkService().ExtractBytes(input, n, SelectedBitness());
+            Status("Extraction native terminée.");
+            Log($"[OK] {n} octets extraits (natif) : {Convert.ToHexString(data)}");
+        }
+        catch (Exception ex) { Fail(ex); }
+    }
+
+    private int SelectedBitness()
+        => (BitnessCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() == "x86" ? 32 : 64;
+
+    private static byte[] ParseHex(string hex)
+    {
+        hex = (hex ?? string.Empty).Replace(" ", "").Replace("-", "");
+        if (hex.Length % 2 != 0)
+            throw new ArgumentException("Chaîne hexadécimale de longueur impaire.");
+        return Convert.FromHexString(hex);
     }
 
     // ----- Aides -----

@@ -2,11 +2,12 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Gui&amp;Soft — Outil d'intégrité &amp; watermark"
-        Height="640" Width="760" MinHeight="560" MinWidth="620"
+        Height="720" Width="780" MinHeight="620" MinWidth="640"
         WindowStartupLocation="CenterScreen"
         FontFamily="Segoe UI" FontSize="13">
     <Grid Margin="16">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -26,14 +27,14 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="Module (.dll / .exe) :" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <TextBlock Grid.Column="0" Text="Fichier (.dll / .exe) :" VerticalAlignment="Center" Margin="0,0,8,0"/>
             <TextBox   Grid.Column="1" x:Name="InputPathBox" VerticalContentAlignment="Center" Padding="4"/>
             <Button    Grid.Column="2" Content="Parcourir…" Margin="8,0,0,0" Padding="10,4"
                        Click="BrowseButton_Click"/>
         </Grid>
 
-        <!-- Watermark -->
-        <GroupBox Grid.Row="2" Header="Watermark (ЦВЗ)" Padding="10" Margin="0,0,0,10">
+        <!-- Watermark .NET -->
+        <GroupBox Grid.Row="2" Header="Watermark .NET (ЦВЗ — assemblys managés)" Padding="10" Margin="0,0,0,10">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -79,14 +80,38 @@
             </StackPanel>
         </GroupBox>
 
+        <!-- Code natif : analyse + watermark par inversion Jcc -->
+        <GroupBox Grid.Row="4" Header="Code natif x86/x64 — watermark par inversion Jcc (JE/JZ, JNE/JNZ)" Padding="10" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="Sur .exe / .dll natif ou binaire brut .bin. Insertion EN PLACE (taille et comportement préservés). N.B. : marquer un binaire signé invalide sa signature — utilise tes propres binaires compilés."
+                           Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                    <TextBlock Text="Architecture (si .bin) :" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <ComboBox x:Name="BitnessCombo" Width="80" SelectedIndex="0" Margin="0,0,16,0">
+                        <ComboBoxItem Content="x64"/>
+                        <ComboBoxItem Content="x86"/>
+                    </ComboBox>
+                    <Button Content="Analyser (capacité)" Padding="12,6" Click="AnalyzeButton_Click"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Tag (hex) :" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBox x:Name="HexTagBox" Text="47554953" Width="140" VerticalContentAlignment="Center" Padding="4" Margin="0,0,8,0"/>
+                    <Button Content="Insérer (natif)" Padding="12,6" Margin="0,0,16,0" Click="EmbedNativeButton_Click"/>
+                    <TextBlock Text="Octets :" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBox x:Name="ExtractBytesBox" Text="4" Width="50" VerticalContentAlignment="Center" Padding="4" Margin="0,0,8,0"/>
+                    <Button Content="Extraire (natif)" Padding="12,6" Click="ExtractNativeButton_Click"/>
+                </StackPanel>
+            </StackPanel>
+        </GroupBox>
+
         <!-- Résultats -->
-        <TextBox Grid.Row="4" x:Name="OutputBox" IsReadOnly="True"
+        <TextBox Grid.Row="5" x:Name="OutputBox" IsReadOnly="True"
                  FontFamily="Consolas" FontSize="12"
                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                  TextWrapping="NoWrap" Background="#1E1E1E" Foreground="#D4D4D4"
                  Padding="8" Margin="0,0,0,8"/>
 
         <!-- Barre d'état -->
-        <TextBlock Grid.Row="5" x:Name="StatusText" Text="Prêt." Foreground="Gray"/>
+        <TextBlock Grid.Row="6" x:Name="StatusText" Text="Prêt." Foreground="Gray"/>
     </Grid>
 </Window>

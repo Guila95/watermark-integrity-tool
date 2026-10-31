@@ -3,11 +3,18 @@
 L'outil actuel fournit une **base de référence (baseline)** fonctionnelle. Les
 étapes suivantes correspondent aux trois résultats scientifiques de la thèse.
 
-## Résultat 1 — ЦВЗ furtif résistant à la compilation/optimisation
-- [ ] `CovertMetadataStrategy` : marquage dans des structures de métadonnées peu
-      sensibles aux optimisations.
-- [ ] Étude de la survie du marquage après recompilation / passage d'un optimiseur.
-- [ ] Banc de mesure : taux de survie du watermark par transformation.
+## Résultat 1 — ЦВЗ furtif par substitution de sauts conditionnels (JE/JZ, JNE/JNZ)
+Méthode cœur de la thèse (voir `methode-jcc.md`), sur exécutables natifs x86/x64.
+- [x] **Analyseur** `NativeCodeAnalyzer` : recense les sauts conditionnels et la
+      capacité d'insertion (bibliothèque Iced). CLI : `wmtool analyze`.
+- [ ] Traversée récursive du flot de contrôle (recensement exact).
+- [x] **Codec** `JccWatermarkCodec` : insertion/extraction des bits par inversion de
+      paire Jcc+JMP, en place (taille et sémantique préservées), testé.
+- [x] **Application fichier** `NativeWatermarkService` : insertion/extraction sur
+      .exe/.dll (section .text) et .bin, réécriture en place. CLI : `embed-native`,
+      `extract-native`.
+- [ ] Banc de mesure : taux de survie après recompilation / optimisation.
+- [ ] Banc de mesure : taux de survie après recompilation / optimisation.
 
 > Relie le papier déjà publié : *« Оценка робастности методов цифровой стеганографии
 > в исполнимых файлах при компиляции и оптимизации »* (Кибербезопасность 2026).
