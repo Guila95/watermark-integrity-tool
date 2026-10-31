@@ -24,14 +24,14 @@ public partial class MainWindow : Window
     {
         var dialog = new OpenFileDialog
         {
-            Title = "Choisir un module .NET",
-            Filter = "Assemblys .NET (*.dll;*.exe)|*.dll;*.exe|Tous les fichiers (*.*)|*.*",
+            Title = "Choisir un fichier",
+            Filter = "Exécutables et binaires (*.exe;*.dll;*.bin)|*.exe;*.dll;*.bin|Tous les fichiers (*.*)|*.*",
         };
         if (dialog.ShowDialog() == true)
             InputPathBox.Text = dialog.FileName;
     }
 
-    // ----- Insérer -----
+    // ----- Watermark .NET -----
     private void EmbedButton_Click(object sender, RoutedEventArgs e)
     {
         if (!TryGetInput(out var input)) return;
@@ -54,15 +54,10 @@ public partial class MainWindow : Window
                 (passphrase is null ? "" : ", chiffré") + ").");
             Log($"     Sortie : {output}");
             Log($"     Id     : {payload.Id}");
-            Log($"     => Tu peux maintenant sélectionner ce fichier .wm pour l'extraire ou le vérifier.");
         }
-        catch (Exception ex)
-        {
-            Fail(ex);
-        }
+        catch (Exception ex) { Fail(ex); }
     }
 
-    // ----- Extraire -----
     private void ExtractButton_Click(object sender, RoutedEventArgs e)
     {
         if (!TryGetInput(out var input)) return;
@@ -97,18 +92,15 @@ public partial class MainWindow : Window
             Log("[OK] Manifeste d'intégrité :");
             Log(_lastManifest.ToJson());
         }
-        catch (Exception ex)
-        {
-            Fail(ex);
-        }
+        catch (Exception ex) { Fail(ex); }
     }
 
     private void SaveManifestButton_Click(object sender, RoutedEventArgs e)
     {
         if (_lastManifest is null)
         {
-            Status("Calcule d'abord une empreinte.");
-            Log("[info] Aucun manifeste à enregistrer : clique d'abord « Calculer l'empreinte ».");
+            ShowWarning("Aucun manifeste à enregistrer.\n\nClique d'abord « Calculer l'empreinte ».",
+                        "Rien à enregistrer");
             return;
         }
         var dialog = new SaveFileDialog
@@ -125,14 +117,13 @@ public partial class MainWindow : Window
         }
     }
 
-
-    // ----- Analyse code natif (jalon 1 de la thèse) -----
+    // ----- Analyse code natif -----
     private void AnalyzeButton_Click(object sender, RoutedEventArgs e)
     {
         if (!TryGetInput(out var input)) return;
         try
         {
-            int? bits = (BitnessCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() == "x86" ? 32 : 64;
+            int? bits = SelectedBitness();
             var report = new NativeCodeAnalyzer().Analyze(input, bits);
             Status("Analyse terminée.");
             Log($"[OK] Analyse de : {input}");
@@ -157,60 +148,97 @@ public partial class MainWindow : Window
         }
     }
 
-
-    // ----- Watermark natif par inversion Jcc (jalon 2c) -----
+    // ----- Watermark natif par inversion Jcc -----
     private void EmbedNativeButton_Click(object sender, RoutedEventArgs e)
     {
         if (!TryGetInput(out var input)) return;
+
+        // 1) Valider le tag hexadécimal
+        if (!TryParseHex(HexTagBox.Text, out var payload, out var hexError))
+        {
+            ShowWarning(
+                $"Le tag hexadécimal est invalide : {hexError}.\n\n" +
+                "Utilise uniquement les chiffres 0-9 et les lettres A-F, en nombre PAIR de " +
+                "caractères (2 caractères = 1 octet).\n\nExemple valide : 47554953",
+                "Tag invalide");
+            return;
+        }
+        if (payload.Length == 0)
+        {
+            ShowWarning("Le tag est vide : saisis au moins 2 caractères hexadécimaux (ex. 47554953).",
+                        "Tag vide");
+            return;
+        }
+
         try
         {
-            var payload = ParseHex(HexTagBox.Text);
             int? bits = SelectedBitness();
             var svc = new NativeWatermarkService();
+
+            // 2) Vérifier la capacité AVANT d'écrire
             int capacity = svc.Capacity(input, bits);
             if (payload.Length * 8 > capacity)
             {
-                Status("Capacité insuffisante.");
-                Log($"[Erreur] Capacité insuffisante : {payload.Length * 8} bits demandés, {capacity} disponibles.");
+                ShowWarning(
+                    "Ce tag ne peut PAS être inséré dans ce fichier : il est trop grand.\n\n" +
+                    $"• Taille du tag        : {payload.Length} octets ({payload.Length * 8} bits)\n" +
+                    $"• Capacité du fichier  : {capacity / 8} octets ({capacity} bits)\n\n" +
+                    "Solution : choisis un tag plus court, ou un fichier qui a plus de capacité " +
+                    "(clique « Analyser (capacité) » pour la connaître).",
+                    "Capacité insuffisante");
                 return;
             }
+
             var output = DefaultOut(input);
             var region = svc.EmbedBytes(input, output, payload, bits);
+
             Status("Watermark natif inséré.");
             Log($"[OK] Watermark natif inséré ({payload.Length} octets) -> {output}");
             Log($"     Cible : {(region.IsPe ? $"PE section {region.SectionName}" : "binaire brut")}"
                 + (region.IsManaged ? "  [PE .NET managé : non pertinent]" : ""));
+
+            MessageBox.Show(
+                $"Watermark inséré avec succès.\n\nFichier créé :\n{output}\n\n" +
+                $"Pour vérifier : sélectionne ce fichier, mets « Octets » = {payload.Length}, " +
+                "puis clique « Extraire (natif) ».",
+                "Succès", MessageBoxButton.OK, MessageBoxImage.Information);
         }
-        catch (Exception ex) { Fail(ex); }
+        catch (Exception ex)
+        {
+            ShowError(ex.Message);
+            Fail(ex);
+        }
     }
 
     private void ExtractNativeButton_Click(object sender, RoutedEventArgs e)
     {
         if (!TryGetInput(out var input)) return;
+
+        if (!int.TryParse(ExtractBytesBox.Text, out var n) || n <= 0)
+        {
+            ShowWarning(
+                "Le nombre d'octets est invalide.\n\n" +
+                "Saisis un entier positif, ÉGAL à la longueur du tag inséré.\n\n" +
+                "Exemple : pour le tag 47554953 (4 octets), mets 4.",
+                "Nombre d'octets invalide");
+            return;
+        }
+
         try
         {
-            if (!int.TryParse(ExtractBytesBox.Text, out var n) || n <= 0)
-            {
-                Status("Nombre d'octets invalide.");
-                Log("[info] Indique un nombre d'octets valide à extraire.");
-                return;
-            }
             var data = new NativeWatermarkService().ExtractBytes(input, n, SelectedBitness());
+            var hex = Convert.ToHexString(data);
             Status("Extraction native terminée.");
-            Log($"[OK] {n} octets extraits (natif) : {Convert.ToHexString(data)}");
+            Log($"[OK] {n} octets extraits (natif) : {hex}");
+
+            MessageBox.Show($"Watermark extrait :\n\n{hex}", "Extraction",
+                MessageBoxButton.OK, MessageBoxImage.Information);
         }
-        catch (Exception ex) { Fail(ex); }
-    }
-
-    private int SelectedBitness()
-        => (BitnessCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() == "x86" ? 32 : 64;
-
-    private static byte[] ParseHex(string hex)
-    {
-        hex = (hex ?? string.Empty).Replace(" ", "").Replace("-", "");
-        if (hex.Length % 2 != 0)
-            throw new ArgumentException("Chaîne hexadécimale de longueur impaire.");
-        return Convert.FromHexString(hex);
+        catch (Exception ex)
+        {
+            ShowError(ex.Message);
+            Fail(ex);
+        }
     }
 
     // ----- Aides -----
@@ -225,16 +253,42 @@ public partial class MainWindow : Window
     private string? Passphrase()
         => string.IsNullOrEmpty(PassphraseBox.Password) ? null : PassphraseBox.Password;
 
+    private int SelectedBitness()
+        => (BitnessCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() == "x86" ? 32 : 64;
+
     private bool TryGetInput(out string input)
     {
         input = InputPathBox.Text?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(input) || !File.Exists(input))
         {
-            Status("Sélectionne d'abord un module valide.");
-            Log("[info] Aucun fichier valide sélectionné. Utilise « Parcourir… ».");
+            ShowWarning("Aucun fichier valide sélectionné.\n\nUtilise « Parcourir… » pour choisir un fichier existant.",
+                        "Fichier manquant");
+            Status("Sélectionne d'abord un fichier valide.");
             return false;
         }
         return true;
+    }
+
+    private static bool TryParseHex(string? input, out byte[] bytes, out string error)
+    {
+        bytes = Array.Empty<byte>();
+        error = string.Empty;
+        var hex = (input ?? string.Empty).Replace(" ", "").Replace("-", "");
+        if (hex.Length % 2 != 0)
+        {
+            error = "nombre de caractères impair";
+            return false;
+        }
+        try
+        {
+            bytes = Convert.FromHexString(hex);
+            return true;
+        }
+        catch (FormatException)
+        {
+            error = "caractère non hexadécimal (seuls 0-9 et A-F sont permis)";
+            return false;
+        }
     }
 
     private static string DefaultOut(string input)
@@ -245,6 +299,12 @@ public partial class MainWindow : Window
         var ext = Path.GetExtension(full);
         return Path.Combine(dir, $"{name}.wm{ext}");
     }
+
+    private static void ShowWarning(string message, string title)
+        => MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
+
+    private static void ShowError(string message, string title = "Erreur")
+        => MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Error);
 
     private void Log(string message)
     {
